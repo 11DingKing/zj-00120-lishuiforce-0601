@@ -1,32 +1,44 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, ManyToOne } from 'typeorm';
-import { Application } from './Application';
-import { User } from './User';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  ManyToOne,
+} from "typeorm";
+import { Application } from "./Application";
+import { User } from "./User";
 
 export type LogAction =
-  | 'submit'
-  | 'accept'
-  | 'material_missing'
-  | 'material_resubmit'
-  | 'transfer'
-  | 'countersign'
-  | 'approve'
-  | 'reject'
-  | 'complete'
-  | 'evaluate'
-  | 'note';
+  | "submit"
+  | "accept"
+  | "lack_accept"
+  | "material_missing"
+  | "material_resubmit"
+  | "lack_supplement"
+  | "transfer"
+  | "parallel_countersign_start"
+  | "countersign"
+  | "countersign_approve"
+  | "countersign_reject"
+  | "approve"
+  | "reject"
+  | "complete"
+  | "evaluate"
+  | "lack_timeout"
+  | "note";
 
 @Entity()
 export class ApplicationLog {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @ManyToOne(() => Application, app => app.logs)
+  @ManyToOne(() => Application, (app) => app.logs)
   application: Application;
 
-  @Column({ type: 'text' })
+  @Column({ type: "text" })
   action: LogAction;
 
-  @Column({ type: 'text' })
+  @Column({ type: "text" })
   status: string;
 
   @ManyToOne(() => User, { nullable: true })
@@ -41,10 +53,10 @@ export class ApplicationLog {
   @Column({ nullable: true })
   toDepartment?: string;
 
-  @Column({ type: 'text', nullable: true })
+  @Column({ type: "text", nullable: true })
   remark?: string;
 
-  @Column({ type: 'int', default: 0 })
+  @Column({ type: "int", default: 0 })
   durationMinutes: number;
 
   @CreateDateColumn()

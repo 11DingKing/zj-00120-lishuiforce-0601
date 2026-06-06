@@ -1,9 +1,17 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, OneToMany } from 'typeorm';
-import { Application } from './Application';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  OneToMany,
+} from "typeorm";
+import { Application } from "./Application";
 
 export interface MaterialItem {
   name: string;
   required: boolean;
+  canLack?: boolean;
   description?: string;
 }
 
@@ -24,25 +32,38 @@ export class ServiceItem {
   @Column()
   name: string;
 
-  @Column({ type: 'text' })
+  @Column({ type: "text" })
   description: string;
 
-  @Column({ type: 'text' })
-  category: 'cross_province_migration' | 'completion_acceptance' | 'subsidy_application' | 'land_approval';
+  @Column({ type: "text" })
+  category:
+    | "cross_province_migration"
+    | "completion_acceptance"
+    | "subsidy_application"
+    | "land_approval";
 
   @Column()
   promiseDays: number;
 
-  @Column({ type: 'simple-json' })
+  @Column({ type: "simple-json" })
   materials: MaterialItem[];
 
-  @Column({ type: 'simple-json', nullable: true })
+  @Column({ type: "simple-json", nullable: true })
   departments?: DepartmentStep[];
+
+  @Column({
+    type: "text",
+    default: "serial",
+  })
+  approvalMode: "serial" | "parallel";
+
+  @Column({ default: 3 })
+  lackSupplementDays: number;
 
   @Column({ default: true })
   enabled: boolean;
 
-  @OneToMany(() => Application, app => app.serviceItem)
+  @OneToMany(() => Application, (app) => app.serviceItem)
   applications: Application[];
 
   @CreateDateColumn()

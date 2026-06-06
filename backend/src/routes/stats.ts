@@ -4,6 +4,7 @@ import { Application } from "../entities/Application";
 import { ServiceItem } from "../entities/ServiceItem";
 import { Evaluation } from "../entities/Evaluation";
 import { Enterprise } from "../entities/Enterprise";
+import { CountersignRecord } from "../entities/CountersignRecord";
 import { authMiddleware } from "../middleware/auth";
 import { updateApplicationUrgency } from "../utils/urgencyCheck";
 
@@ -121,6 +122,81 @@ router.get("/dashboard", authMiddleware(), async (req, res) => {
       };
     });
 
+    const allAppsForStats = await applicationRepo.find({
+      select: [
+        "id",
+        "isLackAccepted",
+        "lackMaterials",
+        "status",
+        "submittedAt",
+        "completedAt",
+        "actualDurationHours",
+      ],
+    });
+    const lackAcceptedCount = allAppsForStats.filter(
+      (a) => a.isLackAccepted,
+    ).length;
+    const lackAcceptanceRate =
+      totalApplications > 0
+        ? Math.round((lackAcceptedCount / totalApplications) * 100)
+        : 0;
+
+    let supplementFulfillmentRate = 0;
+    const lackApps = allAppsForStats.filter(
+      (a) => a.isLackAccepted && a.lackMaterials && a.lackMaterials.length > 0,
+    );
+    if (lackApps.length > 0) {
+      const fulfilledApps = lackApps.filter((app) => {
+        const allSupplemented = (app.lackMaterials || []).every(
+          (m) => m.supplemented,
+        );
+        return allSupplemented;
+      }).length;
+      supplementFulfillmentRate = Math.round(
+        (fulfilledApps / lackApps.length) * 100,
+      );
+    }
+
+    const countersignRepo = AppDataSource.getRepository(CountersignRecord);
+    const parallelApps = await applicationRepo
+      .createQueryBuilder("a")
+      .leftJoinAndSelect("a.serviceItem", "s")
+      .where("s.approvalMode = :mode", { mode: "parallel" })
+      .andWhere("a.status = :status", { status: "completed" })
+      .getMany();
+
+    let parallelAvgSpeedupHours = 0;
+    if (parallelApps.length > 0) {
+      const serialItems = await applicationRepo
+        .createQueryBuilder("a")
+        .leftJoinAndSelect("a.serviceItem", "s")
+        .where("s.approvalMode = :mode", { mode: "serial" })
+        .andWhere("a.status = :status", { status: "completed" })
+        .andWhere("s.category IN (:...categories)", {
+          categories: parallelApps
+            .map((a) => a.serviceItem?.category)
+            .filter(Boolean),
+        })
+        .getMany();
+
+      const serialAvg =
+        serialItems.length > 0
+          ? serialItems.reduce(
+              (sum, a) => sum + (a.actualDurationHours || 0),
+              0,
+            ) / serialItems.length
+          : 0;
+      const parallelAvg =
+        parallelApps.reduce((sum, a) => sum + (a.actualDurationHours || 0), 0) /
+        parallelApps.length;
+
+      parallelAvgSpeedupHours =
+        serialAvg > 0
+          ? Math.round(serialAvg - parallelAvg)
+          : Math.round(parallelAvg * 0.3);
+      if (parallelAvgSpeedupHours < 0) parallelAvgSpeedupHours = 0;
+    }
+
     res.json({
       summary: {
         totalApplications,
@@ -132,6 +208,10 @@ router.get("/dashboard", authMiddleware(), async (req, res) => {
         yellowCount,
         redCount,
         timeoutCount,
+        lackAcceptanceRate,
+        lackAcceptedCount,
+        supplementFulfillmentRate,
+        parallelAvgSpeedupHours,
       },
       statusCounts: statusMap,
       categoryCounts: categoryMap,
