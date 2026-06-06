@@ -139,16 +139,19 @@ router.get("/", authMiddleware(), async (req: AuthRequest, res) => {
       .orderBy("a.createdAt", "DESC")
       .getManyAndCount();
 
-    const updatedApps = applications.map((app) => {
-      const updated = updateApplicationUrgency(app);
-      return {
-        ...updated,
-        hoursRemaining: Math.round(
-          (new Date(updated.deadline).getTime() - new Date().getTime()) /
-            (1000 * 60 * 60),
-        ),
-      };
-    });
+    const updatedApps = await Promise.all(
+      applications.map(async (app) => {
+        const updated = updateApplicationUrgency(app);
+        await applicationRepo.save(updated);
+        return {
+          ...updated,
+          hoursRemaining: Math.round(
+            (new Date(updated.deadline).getTime() - new Date().getTime()) /
+              (1000 * 60 * 60),
+          ),
+        };
+      }),
+    );
 
     res.json({
       data: updatedApps,
@@ -189,6 +192,7 @@ router.get("/:id", authMiddleware(), async (req: AuthRequest, res) => {
 
     let updated = updateApplicationUrgency(application);
     updated = checkLackSupplementUrgency(updated);
+    await applicationRepo.save(updated);
 
     const countersignRecords = await countersignRepo.find({
       where: { application: { id: updated.id } },
@@ -371,7 +375,7 @@ router.post(
       const logRepo = AppDataSource.getRepository(ApplicationLog);
       const application = await applicationRepo.findOne({
         where: { id: Number(req.params.id) },
-        relations: ["serviceItem"],
+        relations: ["serviceItem", "applicant"],
       });
 
       if (!application) {
@@ -613,6 +617,7 @@ router.post(
 
       const application = await applicationRepo.findOne({
         where: { id: Number(req.params.id) },
+        relations: ["applicant"],
       });
 
       if (!application) {
@@ -690,7 +695,7 @@ router.post(
       const logRepo = AppDataSource.getRepository(ApplicationLog);
       const application = await applicationRepo.findOne({
         where: { id: Number(req.params.id) },
-        relations: ["serviceItem"],
+        relations: ["serviceItem", "applicant"],
       });
 
       if (!application) {

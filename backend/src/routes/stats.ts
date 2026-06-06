@@ -82,7 +82,13 @@ router.get("/dashboard", authMiddleware(), async (req, res) => {
     const activeApps = allApps.filter((app) =>
       activeStatuses.includes(app.status),
     );
-    const updatedApps = activeApps.map((app) => updateApplicationUrgency(app));
+    const updatedApps = await Promise.all(
+      activeApps.map(async (app) => {
+        const updated = updateApplicationUrgency(app);
+        await applicationRepo.save(updated);
+        return updated;
+      }),
+    );
 
     const yellowCount = updatedApps.filter(
       (app) => app.urgencyLevel === "yellow",
@@ -109,18 +115,21 @@ router.get("/dashboard", authMiddleware(), async (req, res) => {
       .limit(8)
       .getMany();
 
-    const updatedRecent = recentApps.map((app) => {
-      const updated = updateApplicationUrgency(app);
-      return {
-        id: updated.id,
-        applicationNo: updated.applicationNo,
-        serviceItemName: updated.serviceItem?.name,
-        enterpriseName: updated.enterprise?.name,
-        status: updated.status,
-        urgencyLevel: updated.urgencyLevel,
-        createdAt: updated.createdAt,
-      };
-    });
+    const updatedRecent = await Promise.all(
+      recentApps.map(async (app) => {
+        const updated = updateApplicationUrgency(app);
+        await applicationRepo.save(updated);
+        return {
+          id: updated.id,
+          applicationNo: updated.applicationNo,
+          serviceItemName: updated.serviceItem?.name,
+          enterpriseName: updated.enterprise?.name,
+          status: updated.status,
+          urgencyLevel: updated.urgencyLevel,
+          createdAt: updated.createdAt,
+        };
+      }),
+    );
 
     const allAppsForStats = await applicationRepo.find({
       select: [
